@@ -7,6 +7,7 @@ use App\Models\Batch;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class BotService
 {
-    public const QUICK = ['cek', 'menipis', 'kedaluwarsa', 'laporan', 'bantuan'];
+    public const QUICK = ['cek', 'menipis', 'habis', 'terlaris', 'kedaluwarsa', 'laporan', 'bantuan'];
 
     public function __construct(private StockService $stock, private StatsService $stats)
     {
@@ -44,6 +45,13 @@ class BotService
             $cmd === 'po' || ($cmd === 'buat' && ($tokens[0] ?? '') === 'po') => $this->po($user),
             in_array($cmd, ['laporan', 'ringkasan']) || ($cmd === 'hari' && ($tokens[0] ?? '') === 'ini') => $this->summary(),
             $cmd === 'opname' => $this->reply([['type' => 'link', 'text' => 'Opname dilakukan di halaman khusus agar hitungan fisik tercatat rapi.', 'url' => route('opname.index'), 'label' => 'Buka Opname']]),
+            $cmd === 'habis' => $this->habis(),
+            $cmd === 'terlaris' => $this->terlaris(),
+            in_array($cmd, ['harga', 'price']) => $this->harga(implode(' ', $tokens)),
+            in_array($cmd, ['rak', 'lokasi', 'letak']) => $this->rak(implode(' ', $tokens)),
+            in_array($cmd, ['supplier', 'pemasok']) => $this->pemasok(implode(' ', $tokens)),
+            in_array($cmd, ['riwayat', 'history']) => $this->riwayat(implode(' ', $tokens)),
+            in_array($cmd, ['nilai', 'aset']) => $this->nilai(),
             default => $this->fallback($raw),
         };
     }
@@ -89,6 +97,13 @@ class BotService
             ['a' => 'menipis', 'b' => 'Produk di bawah stok minimum', 'tone' => 'plain'],
             ['a' => 'kedaluwarsa', 'b' => 'Batch yang hampir atau sudah kedaluwarsa', 'tone' => 'plain'],
             ['a' => 'buat po', 'b' => 'Draf pesanan otomatis (khusus admin)', 'tone' => 'plain'],
+            ['a' => 'habis', 'b' => 'Produk yang stoknya sudah 0', 'tone' => 'plain'],
+            ['a' => 'terlaris', 'b' => 'Barang paling banyak keluar 30 hari terakhir', 'tone' => 'plain'],
+            ['a' => 'harga susu', 'b' => 'Harga beli, harga jual, dan margin', 'tone' => 'plain'],
+            ['a' => 'rak gula', 'b' => 'Lokasi rak produk', 'tone' => 'plain'],
+            ['a' => 'supplier minyak', 'b' => 'Pemasok dan kontaknya', 'tone' => 'plain'],
+            ['a' => 'riwayat susu', 'b' => '5 pergerakan stok terakhir produk', 'tone' => 'plain'],
+            ['a' => 'nilai', 'b' => 'Total nilai persediaan', 'tone' => 'plain'],
             ['a' => 'laporan', 'b' => 'Ringkasan hari ini', 'tone' => 'plain'],
             ['a' => 'opname', 'b' => 'Buka halaman opname', 'tone' => 'plain'],
         ]], $this->text('Perintah yang mengubah data akan kutanyakan dulu sebelum dijalankan.')]);
@@ -244,6 +259,101 @@ class BotService
         }
 
         return $made;
+    }
+
+    private function habis(): array
+    {
+        $out = Product::withStock()->orderBy('name')->get()->filter(fn ($p) => $p->stock() <= 0)->values();
+        if ($out->isEmpty()) {
+            return $this->reply([$this->text('Tidak ada produk yang habis. Semua masih ada stok.')]);
+        }
+        $rows = $out->take(10)->map(fn ($p) => ['a' => $p->name, 'b' => 'stok 0 - '.($p->rack ?: 'tanpa rak'), 'tone' => 'bad'])->all();
+
+        return $this->reply([['type' => 'list', 'title' => $out->count().' produk habis', 'rows' => $rows]]);
+    }
+
+    private function terlaris(): array
+    {
+        $top = StockMovement::where('type', 'keluar')->where('created_at', '>=', now()->subDays(30))
+            ->select('product_id', DB::raw('SUM(ABS(qty)) as total'))->groupBy('product_id')->orderByDesc('total')->limit(5)->get();
+        if ($top->isEmpty()) {
+            return $this->reply([$this->text('Belum ada barang keluar dalam 30 hari terakhir.')]);
+        }
+        $names = Product::whereIn('id', $top->pluck('product_id'))->get()->keyBy('id');
+        $rows = $top->map(fn ($r) => ['a' => $names[$r->product_id]->name ?? 'Produk #'.$r->product_id, 'b' => (int) $r->total.' '.($names[$r->product_id]->unit ?? ''), 'tone' => 'plain'])->all();
+
+        return $this->reply([['type' => 'list', 'title' => 'Barang paling laku (30 hari)', 'rows' => $rows]]);
+    }
+
+    private function harga(string $q): array
+    {
+        if ($q === '') {
+            return $this->reply([$this->text('Harga produk apa? Contoh: "harga susu".')]);
+        }
+        $items = $this->find($q, 6);
+        if ($items->isEmpty()) {
+            return $this->reply([$this->text("Tidak ada produk yang cocok dengan \"{$q}\".")]);
+        }
+        $rows = $items->map(function ($p) {
+            $margin = $p->sell_price > 0 ? round(($p->sell_price - $p->buy_price) / $p->sell_price * 100) : 0;
+
+            return ['a' => $p->name, 'b' => 'jual Rp '.number_format($p->sell_price, 0, ',', '.').' | beli Rp '.number_format($p->buy_price, 0, ',', '.').' | margin '.$margin.'%', 'tone' => 'plain'];
+        })->all();
+
+        return $this->reply([['type' => 'list', 'title' => 'Harga produk', 'rows' => $rows]]);
+    }
+
+    private function rak(string $q): array
+    {
+        if ($q === '') {
+            return $this->reply([$this->text('Rak produk apa? Contoh: "rak gula".')]);
+        }
+        $items = $this->find($q, 6);
+        if ($items->isEmpty()) {
+            return $this->reply([$this->text("Tidak ada produk yang cocok dengan \"{$q}\".")]);
+        }
+        $rows = $items->map(fn ($p) => ['a' => $p->name, 'b' => $p->rack ?: 'belum diberi rak', 'tone' => 'plain'])->all();
+
+        return $this->reply([['type' => 'list', 'title' => 'Lokasi rak', 'rows' => $rows]]);
+    }
+
+    private function pemasok(string $q): array
+    {
+        if ($q === '') {
+            return $this->reply([$this->text('Pemasok produk apa? Contoh: "supplier minyak".')]);
+        }
+        $items = $this->find($q, 6);
+        if ($items->isEmpty()) {
+            return $this->reply([$this->text("Tidak ada produk yang cocok dengan \"{$q}\".")]);
+        }
+        $rows = $items->map(fn ($p) => ['a' => $p->name, 'b' => $p->supplier ? $p->supplier->name.($p->supplier->phone ? ' - '.$p->supplier->phone : '') : 'belum ada supplier', 'tone' => 'plain'])->all();
+
+        return $this->reply([['type' => 'list', 'title' => 'Pemasok', 'rows' => $rows]]);
+    }
+
+    private function riwayat(string $q): array
+    {
+        if ($q === '') {
+            return $this->reply([$this->text('Riwayat produk apa? Contoh: "riwayat susu".')]);
+        }
+        $p = $this->find($q, 1)->first();
+        if (! $p) {
+            return $this->reply([$this->text("Tidak ada produk yang cocok dengan \"{$q}\".")]);
+        }
+        $mv = StockMovement::where('product_id', $p->id)->latest()->limit(5)->get();
+        if ($mv->isEmpty()) {
+            return $this->reply([$this->text("Belum ada pergerakan untuk {$p->name}.")]);
+        }
+        $rows = $mv->map(fn ($m) => ['a' => ucfirst($m->type).' '.abs($m->qty).' '.$p->unit, 'b' => $m->created_at->format('d/m/Y H:i'), 'tone' => $m->type === 'buang' ? 'warn' : 'plain'])->all();
+
+        return $this->reply([['type' => 'list', 'title' => 'Riwayat '.$p->name, 'rows' => $rows]]);
+    }
+
+    private function nilai(): array
+    {
+        $v = $this->stats->snapshot()['value'];
+
+        return $this->reply([$this->text('Total nilai persediaan saat ini: Rp '.number_format($v, 0, ',', '.').' (dihitung dari stok sisa dikali harga beli batch).')]);
     }
 
     private function summary(): array

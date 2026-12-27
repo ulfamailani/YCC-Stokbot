@@ -1,1 +1,0 @@
-<?php $tone = ['habis' => 'bad', 'kritis' => 'bad', 'menipis' => 'warn', 'aman' => 'ok'][$p->status()]; ?><span class="badge <?php echo e($tone); ?>"><?php echo e(\App\Models\Product::statusLabel($p->status())); ?></span><?php /**PATH C:\xampp\htdocs\stokbot\resources\views/partials/pstatus.blade.php ENDPATH**/ ?>

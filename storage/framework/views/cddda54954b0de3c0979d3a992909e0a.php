@@ -34,7 +34,6 @@
                 <label class="check" style="margin-bottom:18px"><input type="checkbox" name="remember" value="1"> Ingat saya</label>
                 <button class="btn pri" style="width:100%;padding:12px" type="submit">Masuk</button>
             </form>
-            <div class="hint">Akun contoh: <span class="mono">admin@stokbot.test</span> atau <span class="mono">staf@stokbot.test</span>, password <span class="mono">password</span>. Segera ganti setelah dipakai sungguhan.</div>
         </div>
     </section>
 </div>
