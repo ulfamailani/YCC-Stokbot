@@ -1,0 +1,4 @@
+<?php if(session('ok')): ?><div class="alert ok" role="status" data-dismiss><?php echo e(session('ok')); ?></div><?php endif; ?>
+<?php if(session('err')): ?><div class="alert err" role="alert"><?php echo e(session('err')); ?></div><?php endif; ?>
+<?php if($errors->any()): ?><div class="alert err" role="alert"><?php $__currentLoopData = $errors->all(); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $e): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><div><?php echo e($e); ?></div><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?></div><?php endif; ?>
+<?php /**PATH C:\xampp\htdocs\stokbot\resources\views/partials/alerts.blade.php ENDPATH**/ ?>

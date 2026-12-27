@@ -1,0 +1,1 @@
+@php $map = ['masuk' => ['ok', 'Masuk'], 'keluar' => ['info', 'Keluar'], 'buang' => ['bad', 'Dibuang'], 'koreksi' => ['warn', 'Koreksi']][$t] ?? ['plain', $t]; @endphp<span class="badge {{ $map[0] }}">{{ $map[1] }}</span>

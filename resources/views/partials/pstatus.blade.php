@@ -1,0 +1,1 @@
+@php $tone = ['habis' => 'bad', 'kritis' => 'bad', 'menipis' => 'warn', 'aman' => 'ok'][$p->status()]; @endphp<span class="badge {{ $tone }}">{{ \App\Models\Product::statusLabel($p->status()) }}</span>

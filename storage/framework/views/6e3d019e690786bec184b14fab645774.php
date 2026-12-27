@@ -1,0 +1,1 @@
+<?php $map = ['masuk' => ['ok', 'Masuk'], 'keluar' => ['info', 'Keluar'], 'buang' => ['bad', 'Dibuang'], 'koreksi' => ['warn', 'Koreksi']][$t] ?? ['plain', $t]; ?><span class="badge <?php echo e($map[0]); ?>"><?php echo e($map[1]); ?></span><?php /**PATH C:\xampp\htdocs\stokbot\resources\views/partials/mtype.blade.php ENDPATH**/ ?>
