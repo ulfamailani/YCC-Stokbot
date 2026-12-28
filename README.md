@@ -33,8 +33,8 @@ Buka http://127.0.0.1:8000
 
 | Peran | Email | Password |
 |---|---|---|
-| Admin | `admin@stokbot.test` | `password` |
-| Petugas gudang | `staf@stokbot.test` | `password` |
+| Admin | `admin@stokbot.test` | `password11` |
+| Petugas gudang | `staf@stokbot.test` | `password22` |
 
 Ganti password kedua akun ini sebelum dipakai sungguhan. Data demo bisa diulang kapan saja dengan `php artisan migrate:fresh --seed`.
 
